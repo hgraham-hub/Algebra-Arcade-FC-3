@@ -424,6 +424,7 @@ window.onload = function() {
                         });
                         meteors = [];
                         setTimeout(loadNewQuestion, 500); // brief pause
+                        return; // EXIT loop to prevent checking an empty array and freezing
                     } else {
                         // Wrong Answer!
                         lives -= 1;
@@ -442,8 +443,12 @@ window.onload = function() {
                     if(m.isCorrect) {
                         score += 100;
                         createExplosion(m.x, m.y, '#4ade80', 30);
+                        meteors.forEach(otherM => {
+                            if(otherM !== m) createExplosion(otherM.x, otherM.y, '#94a3b8', 5);
+                        });
                         meteors = [];
                         setTimeout(loadNewQuestion, 500);
+                        return; // EXIT loop to prevent checking an empty array and freezing
                     } else {
                         lives -= 1;
                         createExplosion(m.x, m.y, '#ef4444', 30);
