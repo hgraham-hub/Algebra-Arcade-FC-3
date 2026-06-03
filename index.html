@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Algebra Asteroids</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f172a; /* Slate 900 */
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; /* Prevent scrolling on mobile */
+            touch-action: none; /* Prevent pinch zoom etc */
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        canvas {
+            background-color: #020617;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        
+        /* Overlays */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(2, 6, 23, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        
+        h1 {
+            font-size: 3rem;
+            background: linear-gradient(to right, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            font-weight: 800;
+        }
+        
+        .btn {
+            background: linear-gradient(to right, #2563eb, #4f46e5);
+            border: none;
+            color: white;
+            padding: 15px 40px;
+            font-size: 1.25rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
+        }
+        .btn:active { transform: scale(0.95); }
+
+        /* Mobile Controls */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 5;
+            pointer-events: none; /* Let clicks pass through empty space */
+        }
+        
+        @media (min-width: 768px) {
+            #mobile-controls { display: none; } /* Hide on desktop */
+        }
+
+        .control-group {
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        .control-btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: white;
+            user-select: none;
+            backdrop-filter: blur(4px);
+        }
+        .control-btn:active {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        #fire-btn {
+            width: 70px;
+            height: 70px;
+            background: rgba(239, 68, 68, 0.3);
+            border-color: rgba(239, 68, 68, 0.5);
+        }
+        #fire-btn:active { background: rgba(239, 68, 68, 0.5); }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>Algebra Asteroids</h1>
+        <p class="text-xl mb-2 text-blue-200">Defend the galaxy using your math skills!</p>
+        <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 max-w-md text-left mt-4 text-slate-300">
+            <h3 class="text-white font-bold mb-2">How to Play:</h3>
+            <ul class="list-disc pl-5 space-y-2">
+                <li>Read the function or vocab question at the top.</li>
+                <li>Shoot the falling asteroid that has the <strong>CORRECT</strong> answer.</li>
+                <li><strong>Controls:</strong> Left/Right Arrows to move, SPACEBAR to shoot. (Or use touch buttons).</li>
+                <li>Don't let the correct answer hit the ground!</li>
+            </ul>
+        </div>
+        <button id="start-btn" class="btn">MISSION START</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 class="text-red-500">Mission Failed</h1>
+        <p class="text-2xl mb-2">Final Score: <span id="final-score" class="font-bold text-blue-400">0</span></p>
+        <p id="game-over-msg" class="text-lg text-slate-300 max-w-md mt-4"></p>
+        <button id="restart-btn" class="btn mt-8">PLAY AGAIN</button>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="mobile-controls">
+        <div class="control-group">
+            <div id="left-btn" class="control-btn">◀</div>
+            <div id="right-btn" class="control-btn">▶</div>
+        </div>
+        <div class="control-group">
+            <div id="fire-btn" class="control-btn">🔥</div>
+        </div>
+    </div>
+</div>
+
+<script>
+window.onload = function() {
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // UI Elements
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const startBtn = document.getElementById('start-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const finalScoreEl = document.getElementById('final-score');
+    const gameOverMsgEl = document.getElementById('game-over-msg');
+
+    // Touch Buttons
+    const leftBtn = document.getElementById('left-btn');
+    const rightBtn = document.getElementById('right-btn');
+    const fireBtn = document.getElementById('fire-btn');
+
+    // Game Constants
+    const GAME_WIDTH = 800;
+    const GAME_HEIGHT = 600;
+    
+    // Algebra Question Bank (Derived from notes)
+    const questions = [
+        { q: "If f(x) = 9 - 4x, evaluate f(-3)", options: ["21", "-3", "-21", "1"], answer: "21", hint: "Negative x Negative = Positive!" },
+        { q: "Evaluate f(1) for f(x) = x² - 3x - 4", options: ["-6", "-4", "0", "2"], answer: "-6", hint: "1 - 3 - 4 = ?" },
+        { q: "Evaluate f(-5) for f(x) = 3x + 14", options: ["-1", "1", "-14", "29"], answer: "-1", hint: "-15 + 14 = ?" },
+        { q: "Evaluate f(-2) for f(x) = x² - 5x", options: ["14", "-6", "6", "-14"], answer: "14", hint: "(-2)² is +4. -5(-2) is +10." },
+        { q: "Unconnected, isolated data points form a ___ graph.", options: ["Discrete", "Continuous", "Linear", "Infinite"], answer: "Discrete", hint: "Countable, separate dots." },
+        { q: "An unbroken line or curve forms a ___ graph.", options: ["Continuous", "Discrete", "Finite", "Step"], answer: "Continuous", hint: "Flows without stopping." },
+        { q: "The set of all possible input (x) values:", options: ["Domain", "Range", "Intercept", "Extrema"], answer: "Domain", hint: "Horizontal axis coverage." },
+        { q: "The set of all possible output (y) values:", options: ["Range", "Domain", "Intercept", "Extrema"], answer: "Range", hint: "Vertical axis coverage." },
+        { q: "Where a graph crosses the vertical axis:", options: ["y-intercept", "x-intercept", "Origin", "Maximum"], answer: "y-intercept", hint: "Where x = 0." },
+        { q: "Highest overall point on the entire graph:", options: ["Absolute Max", "Relative Max", "Absolute Min", "Relative Min"], answer: "Absolute Max", hint: "The supreme peak." },
+        { q: "Does f(x) mean 'f multiplied by x'?", options: ["False", "True"], answer: "False", hint: "It means 'f of x' (function notation)." },
+        { q: "Domain of the exponential graph y = 2^x :", options: ["(-∞, ∞)", "[0, ∞)", "(0, ∞)", "(-∞, 0)"], answer: "(-∞, ∞)", hint: "It stretches left and right forever." },
+        { q: "Range of the exponential graph y = 2^x :", options: ["(0, ∞)", "(-∞, ∞)", "[0, ∞)", "(-∞, 0)"], answer: "(0, ∞)", hint: "It never quite touches 0 on the bottom." },
+        { q: "Interval notation: A solid dot means the interval is:", options: ["Closed []", "Open ()", "Infinite ∞", "Discrete"], answer: "Closed []", hint: "The boundary is included." }
+    ];
+
+    // Game State
+    let gameState = 'start'; // start, playing, gameover
+    let score = 0;
+    let lives = 3;
+    let level = 1;
+    let currentQuestion = null;
+    let animationId;
+    let particles = [];
+    let stars = [];
+
+    // Entities
+    const ship = {
+        x: GAME_WIDTH / 2,
+        y: GAME_HEIGHT - 60,
+        width: 40,
+        height: 50,
+        speed: 6,
+        color: '#3b82f6'
+    };
+
+    let lasers = [];
+    let meteors = [];
+
+    // Input Handling
+    const keys = {
+        ArrowLeft: false,
+        ArrowRight: false,
+        Space: false
+    };
+
+    window.addEventListener('keydown', (e) => {
+        if(e.code === 'ArrowLeft') keys.ArrowLeft = true;
+        if(e.code === 'ArrowRight') keys.ArrowRight = true;
+        if(e.code === 'Space') {
+            keys.Space = true;
+            e.preventDefault(); // prevent scrolling
+            if(gameState === 'playing') fireLaser();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if(e.code === 'ArrowLeft') keys.ArrowLeft = false;
+        if(e.code === 'ArrowRight') keys.ArrowRight = false;
+        if(e.code === 'Space') keys.Space = false;
+    });
+
+    // Touch controls
+    const addTouch = (elem, key) => {
+        elem.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; if(key==='Space' && gameState==='playing') fireLaser(); });
+        elem.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+    };
+    addTouch(leftBtn, 'ArrowLeft');
+    addTouch(rightBtn, 'ArrowRight');
+    addTouch(fireBtn, 'Space');
+
+    // Init Stars Background
+    for(let i=0; i<100; i++) {
+        stars.push({
+            x: Math.random() * GAME_WIDTH,
+            y: Math.random() * GAME_HEIGHT,
+            size: Math.random() * 2,
+            speed: Math.random() * 0.5 + 0.1
+        });
+    }
+
+    // --- GAME LOGIC ---
+
+    function startGame() {
+        score = 0;
+        lives = 3;
+        level = 1;
+        ship.x = GAME_WIDTH / 2;
+        lasers = [];
+        meteors = [];
+        particles = [];
+        gameState = 'playing';
+        
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        
+        loadNewQuestion();
+        
+        // Start Loop
+        if(animationId) cancelAnimationFrame(animationId);
+        gameLoop();
+    }
+
+    function loadNewQuestion() {
+        // Pick random question
+        const qIndex = Math.floor(Math.random() * questions.length);
+        const qData = questions[qIndex];
+        currentQuestion = qData;
+
+        meteors = [];
+        lasers = []; // Clear lasers to prevent accidental double hits
+        
+        // Setup meteors based on options
+        let options = [...qData.options];
+        // Shuffle options
+        for (let i = options.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [options[i], options[j]] = [options[j], options[i]];
+        }
+
+        const spacing = GAME_WIDTH / (options.length + 1);
+        
+        // Base fall speed increases slightly with score
+        let fallSpeed = 0.8 + (Math.min(score, 2000) / 2000); 
+
+        options.forEach((opt, index) => {
+            meteors.push({
+                x: spacing * (index + 1),
+                y: -50 - (Math.random() * 50), // slightly stagger start heights
+                radius: 45,
+                text: opt,
+                isCorrect: opt === qData.answer,
+                speedY: fallSpeed
+            });
+        });
+    }
+
+    function fireLaser() {
+        // Limit fire rate slightly by checking array length
+        if (lasers.length < 3) {
+            lasers.push({
+                x: ship.x,
+                y: ship.y - ship.height/2,
+                width: 4,
+                height: 15,
+                speed: 10
+            });
+        }
+    }
+
+    function createExplosion(x, y, color, count=15) {
+        for(let i=0; i<count; i++) {
+            particles.push({
+                x: x,
+                y: y,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 1.0,
+                color: color
+            });
+        }
+    }
+
+    function update() {
+        if(gameState !== 'playing') return;
+
+        // Move Ship
+        if(keys.ArrowLeft) ship.x -= ship.speed;
+        if(keys.ArrowRight) ship.x += ship.speed;
+        
+        // Constrain Ship
+        if(ship.x < 30) ship.x = 30;
+        if(ship.x > GAME_WIDTH - 30) ship.x = GAME_WIDTH - 30;
+
+        // Move Background Stars
+        stars.forEach(star => {
+            star.y += star.speed;
+            if(star.y > GAME_HEIGHT) star.y = 0;
+        });
+
+        // Move Lasers
+        for(let i = lasers.length - 1; i >= 0; i--) {
+            lasers[i].y -= lasers[i].speed;
+            if(lasers[i].y < 0) {
+                lasers.splice(i, 1);
+            }
+        }
+
+        // Move Particles
+        for(let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if(p.life <= 0) {
+                particles.splice(i, 1);
+            }
+        }
+
+        // Move Meteors & Collision Detection
+        let correctMeteorMissed = false;
+        
+        for(let i = meteors.length - 1; i >= 0; i--) {
+            let m = meteors[i];
+            m.y += m.speedY;
+
+            // Check if meteor hits ground
+            if(m.y > GAME_HEIGHT + m.radius) {
+                if(m.isCorrect) {
+                    correctMeteorMissed = true; // Correct answer fell off screen
+                }
+                meteors.splice(i, 1);
+                continue;
+            }
+
+            // Check Laser Collisions
+            for(let j = lasers.length - 1; j >= 0; j--) {
+                let l = lasers[j];
+                // Simple circle-point collision approximation
+                let dist = Math.hypot(m.x - l.x, m.y - l.y);
+                
+                if(dist < m.radius + l.height/2) {
+                    // Hit!
+                    lasers.splice(j, 1);
+                    
+                    if(m.isCorrect) {
+                        // Correct Answer!
+                        score += 100;
+                        createExplosion(m.x, m.y, '#4ade80', 30); // Green explosion
+                        // Destroy all other meteors and load next question
+                        meteors.forEach(otherM => {
+                            if(otherM !== m) createExplosion(otherM.x, otherM.y, '#94a3b8', 5);
+                        });
+                        meteors = [];
+                        setTimeout(loadNewQuestion, 500); // brief pause
+                    } else {
+                        // Wrong Answer!
+                        lives -= 1;
+                        createExplosion(m.x, m.y, '#ef4444', 20); // Red explosion
+                        meteors.splice(i, 1);
+                        checkGameOver();
+                    }
+                    break; // Move to next meteor
+                }
+            }
+            
+            // Check Ship Collision
+            if(meteors[i]) {
+                let shipDist = Math.hypot(m.x - ship.x, m.y - ship.y);
+                if(shipDist < m.radius + 20) {
+                    if(m.isCorrect) {
+                        score += 100;
+                        createExplosion(m.x, m.y, '#4ade80', 30);
+                        meteors = [];
+                        setTimeout(loadNewQuestion, 500);
+                    } else {
+                        lives -= 1;
+                        createExplosion(m.x, m.y, '#ef4444', 30);
+                        createExplosion(ship.x, ship.y, '#3b82f6', 20); // ship damage
+                        meteors.splice(i, 1);
+                        checkGameOver();
+                    }
+                }
+            }
+        }
+
+        if(correctMeteorMissed) {
+            lives -= 1;
+            checkGameOver();
+            if(gameState === 'playing') {
+                meteors = [];
+                loadNewQuestion(); // Load new one if still alive
+            }
+        }
+    }
+
+    function checkGameOver() {
+        if(lives <= 0) {
+            gameState = 'gameover';
+            finalScoreEl.innerText = score;
+            if(currentQuestion) {
+                gameOverMsgEl.innerHTML = `Hint: For <em>"${currentQuestion.q}"</em>, the answer was <strong>${currentQuestion.answer}</strong>. <br><br> ${currentQuestion.hint}`;
+            }
+            gameOverScreen.classList.remove('hidden');
+        }
+    }
+
+    // --- DRAWING ---
+
+    function drawShip(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        
+        // Thruster flame
+        ctx.fillStyle = Math.random() > 0.5 ? '#f59e0b' : '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(-10, 20);
+        ctx.lineTo(10, 20);
+        ctx.lineTo(0, 35 + Math.random()*10);
+        ctx.fill();
+
+        // Ship Body
+        ctx.fillStyle = ship.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -25);
+        ctx.lineTo(15, 10);
+        ctx.lineTo(20, 20);
+        ctx.lineTo(-20, 20);
+        ctx.lineTo(-15, 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cockpit
+        ctx.fillStyle = '#93c5fd';
+        ctx.beginPath();
+        ctx.arc(0, -5, 6, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    function draw() {
+        // Clear Canvas
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        // Draw Stars
+        ctx.fillStyle = '#ffffff';
+        stars.forEach(star => {
+            ctx.globalAlpha = star.size / 2;
+            ctx.beginPath();
+            ctx.arc(star.x, star.y, star.size, 0, Math.PI*2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1.0;
+
+        if(gameState === 'playing' || gameState === 'gameover') {
+            
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Draw Lasers
+            ctx.fillStyle = '#38bdf8';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#38bdf8';
+            lasers.forEach(l => {
+                ctx.fillRect(l.x - l.width/2, l.y - l.height/2, l.width, l.height);
+            });
+            ctx.shadowBlur = 0; // reset
+
+            // Draw Ship (if alive)
+            if(lives > 0) {
+                drawShip(ship.x, ship.y);
+            }
+
+            // Draw Meteors
+            meteors.forEach(m => {
+                ctx.save();
+                ctx.translate(m.x, m.y);
+                
+                // Rock body
+                ctx.fillStyle = '#475569'; // Slate 600
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 3;
+                
+                ctx.beginPath();
+                // Draw jagged asteroid shape based on radius
+                let numPoints = 8;
+                for(let i=0; i<=numPoints; i++) {
+                    let angle = (i/numPoints) * Math.PI * 2;
+                    // Pseudo-random rough edges based on coordinates so it doesn't flutter
+                    let variance = (Math.sin(angle * 3 + m.x) * 5); 
+                    let r = m.radius + variance;
+                    let px = Math.cos(angle) * r;
+                    let py = Math.sin(angle) * r;
+                    if(i===0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Meteor Text (Answer Option)
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 16px "Segoe UI", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // Wrap text slightly if it's too long
+                let maxWidth = m.radius * 1.8;
+                let words = m.text.split(' ');
+                if(words.length > 1 && ctx.measureText(m.text).width > maxWidth) {
+                    ctx.fillText(words[0], 0, -10, maxWidth);
+                    ctx.fillText(words.slice(1).join(' '), 0, 10, maxWidth);
+                } else {
+                    ctx.fillText(m.text, 0, 0, maxWidth);
+                }
+                
+                ctx.restore();
+            });
+
+            // Draw HUD (UI)
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 20px "Segoe UI", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Score: ${score}`, 20, 30);
+            
+            ctx.textAlign = 'right';
+            let hearts = '';
+            for(let i=0; i<Math.max(0, lives); i++) hearts += '❤️ ';
+            ctx.fillText(hearts, GAME_WIDTH - 20, 30);
+
+            // Draw Current Question
+            if(currentQuestion && meteors.length > 0) {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                ctx.beginPath();
+                ctx.roundRect(GAME_WIDTH/2 - 350, 50, 700, 60, 10);
+                ctx.fill();
+
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 22px "Segoe UI", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(currentQuestion.q, GAME_WIDTH/2, 80);
+            }
+        }
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        if(gameState !== 'stopped') {
+            animationId = requestAnimationFrame(gameLoop);
+        }
+    }
+
+    // Event Listeners for Buttons
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', startGame);
+
+    // Initial render setup
+    draw();
+};
+</script>
+
+</body>
+</html>
